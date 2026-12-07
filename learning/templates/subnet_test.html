@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Тест калькулятора подсетей</title>
+    <style>
+        body { font-family: Arial; max-width: 600px; margin: 50px auto; padding: 20px; }
+        input { padding: 8px; margin: 5px 0; width: 100%; box-sizing: border-box; }
+        button { padding: 10px 20px; background: #2563eb; color: white; border: none; cursor: pointer; }
+        button:hover { background: #1d4ed8; }
+        .result { margin-top: 20px; padding: 15px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 5px; }
+        .error { background: #fef2f2; border-color: #fca5a5; }
+    </style>
+</head>
+<body>
+    <h1>🧮 Калькулятор подсетей</h1>
+
+    <label>IP-адрес:</label>
+    <input type="text" id="ip" value="192.168.14.57">
+
+    <label>Маска (например 27):</label>
+    <input type="number" id="mask" value="27">
+
+    <br><br>
+    <button onclick="checkSubnet()">Рассчитать</button>
+
+    <div id="result"></div>
+
+    <script>
+        async function checkSubnet() {
+            const ip = document.getElementById('ip').value;
+            const mask = document.getElementById('mask').value;
+
+            const response = await fetch('/api/check-subnet/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ip: ip, mask: parseInt(mask) })
+            });
+
+            const data = await response.json();
+            const resultDiv = document.getElementById('result');
+
+            if (data.is_correct) {
+                resultDiv.className = 'result';
+                resultDiv.innerHTML = `
+                    <h3>✅ Результат:</h3>
+                    <p><b>Сетевой адрес:</b> ${data.expected.network}</p>
+                    <p><b>Broadcast:</b> ${data.expected.broadcast}</p>
+                    <p><b>Хостов:</b> ${data.expected.hosts}</p>
+                `;
+            } else {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `<h3>❌ Ошибка:</h3><p>${data.errors.join('<br>')}</p>`;
+            }
+        }
+    </script>
+</body>
+</html>

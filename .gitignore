@@ -1,0 +1,35 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Node.js и сборка
+node_modules/
+**/node_modules/
+dist/
+dist-ssr/
+
+# Логи и локальные настройки
+*.log
+*.local
+.env
+.env.*
+!.env.example
+
+# Базы данных и резервные копии
+db.sqlite3*
+*.sqlite3
+*.bak
+*.recovery-copy*
+backups/
+postgres-before-restore.sql
+sqlite-data*.json
+
+# Загруженные файлы и пользовательские данные
+media/
+
+# Редакторы
+.vscode/
+.idea/
+.DS_Store
