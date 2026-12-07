@@ -33,3 +33,6 @@ media/
 .vscode/
 .idea/
 .DS_Store
+*.pcap
+*.pcapng
+*.cap

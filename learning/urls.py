@@ -9,6 +9,7 @@ from .admin_views import (
 )
 from .auth_views import RegistrationView
 from .backup_views import DatabaseBackupView
+from .capture_views import CaptureImportView
 from .exam_views import (
     FinalExamStartView,
     FinalExamSubmitView,
@@ -49,6 +50,11 @@ urlpatterns = [
         "topics/upload-image/",
         TopicImageUploadView.as_view(),
         name="topic-image-upload",
+    ),
+    path(
+        "captures/import/",
+        CaptureImportView.as_view(),
+        name="capture-import",
     ),
     path(
         "tasks/<int:task_id>/upload-screenshot/",
