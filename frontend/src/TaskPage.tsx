@@ -18,6 +18,11 @@ interface TaskStartResponse {
   time_limit_minutes: number;
 }
 
+interface CaptureSummary {
+  packet_count: number;
+  packets: Array<Record<string, unknown>>;
+}
+
 interface Verdict {
   is_correct: boolean;
   expected?: unknown;
@@ -25,6 +30,7 @@ interface Verdict {
   explanation?: string;
   recommendation?: string;
   screenshot_url?: string;
+  capture_summary?: CaptureSummary;
 }
 
 interface TaskPageProps {
@@ -50,6 +56,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
   const [answer, setAnswer] = useState<Record<string, unknown>>({});
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const [screenshotPreview, setScreenshotPreview] = useState('');
+  const [captureFile, setCaptureFile] = useState<File | null>(null);
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [error, setError] = useState('');
   const [currentTime, setCurrentTime] = useState(Date.now());
@@ -64,6 +71,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
       setAttempt(null);
       setAnswer({});
       setScreenshotFile(null);
+      setCaptureFile(null);
       setVerdict(null);
 
       try {
@@ -184,15 +192,36 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
       return;
     }
 
+    if (task.type === 'capture' && !captureFile) {
+      setError('Выберите файл PCAP, PCAPNG или CAP.');
+      return;
+    }
+
     if (screenshotFile && screenshotFile.size > 5 * 1024 * 1024) {
       setError('Размер скриншота не должен превышать 5 МБ.');
+      return;
+    }
+
+    if (captureFile && captureFile.size > 16 * 1024 * 1024) {
+      setError('Размер файла захвата не должен превышать 16 МБ.');
       return;
     }
 
     setSubmitting(true);
 
     try {
-      if (task.type === 'cli') {
+      if (task.type === 'capture' && captureFile) {
+        const formData = new FormData();
+        formData.append('capture', captureFile);
+        formData.append('attempt_id', String(attempt.attempt_id));
+
+        const response = await api.post<Verdict>(
+          `/tasks/${taskId}/submit-capture/`,
+          formData,
+        );
+
+        setVerdict(response.data);
+      } else if (task.type === 'cli') {
         let screenshotPath: string | undefined;
 
         if (screenshotFile) {
@@ -458,9 +487,32 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
             </section>
           )}
 
+          {task.type === 'capture' && (
+            <section style={fieldsStyle}>
+              <label style={labelStyle}>
+                Файл сетевого захвата:
+                <input
+                  type="file"
+                  accept=".pcap,.pcapng,.cap"
+                  disabled={isClosed || submitting}
+                  onChange={event => {
+                    setCaptureFile(event.target.files?.[0] || null);
+                    event.target.value = '';
+                  }}
+                  style={fileInputStyle}
+                />
+                <span style={fileHintStyle}>
+                  Поддерживаются PCAP, PCAPNG и CAP. Максимальный размер — 16 МБ.
+                </span>
+              </label>
+              {captureFile && <p>Выбран файл: {captureFile.name}</p>}
+            </section>
+          )}
+
           {task.type !== 'calc'
             && task.type !== 'subnet'
-            && task.type !== 'cli' && (
+            && task.type !== 'cli'
+            && task.type !== 'capture' && (
               <p style={unsupportedStyle}>
                 Для этого типа задания форма ответа пока не настроена.
               </p>
@@ -550,6 +602,17 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
               </summary>
               <pre style={expectedStyle}>
                 {JSON.stringify(verdict.expected, null, 2)}
+              </pre>
+            </details>
+          )}
+
+          {verdict.capture_summary && (
+            <details style={{ marginTop: '14px' }}>
+              <summary style={{ cursor: 'pointer' }}>
+                Разобранный захват: {verdict.capture_summary.packet_count} пак.
+              </summary>
+              <pre style={expectedStyle}>
+                {JSON.stringify(verdict.capture_summary.packets, null, 2)}
               </pre>
             </details>
           )}

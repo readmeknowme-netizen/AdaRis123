@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify';
 import api from './api/client';
 import RichTextEditor from './RichTextEditor';
 
-type TaskType = 'calc' | 'subnet' | 'cli' | 'test' | 'scheme';
+type TaskType = 'calc' | 'subnet' | 'cli' | 'test' | 'scheme' | 'capture';
 
 type ContentSection =
   | 'modules'
@@ -651,6 +651,55 @@ function ContentManager({ onBack }: ContentManagerProps) {
       return;
     }
 
+    let captureExpected: Record<string, unknown> | null = null;
+
+    if (taskType === 'capture') {
+      if (!taskAnswer.trim()) {
+        setError('Введите эталон анализа захвата в формате JSON.');
+        return;
+      }
+
+      let parsed: unknown;
+
+      try {
+        parsed = JSON.parse(taskAnswer);
+      } catch {
+        setError('Эталон захвата должен быть корректным JSON.');
+        return;
+      }
+
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setError('Эталон захвата должен быть JSON-объектом.');
+        return;
+      }
+
+      captureExpected = parsed as Record<string, unknown>;
+
+      const allowedFields = new Set([
+        'packet_count',
+        'required_protocols',
+        'packets',
+      ]);
+
+      if (Object.keys(captureExpected).some(key => !allowedFields.has(key))) {
+        setError(
+          'Допустимые поля эталона: packet_count, required_protocols, packets.',
+        );
+        return;
+      }
+
+      if (
+        !('packet_count' in captureExpected)
+        && !('required_protocols' in captureExpected)
+        && !('packets' in captureExpected)
+      ) {
+        setError(
+          'Добавьте хотя бы одно условие: количество, протоколы или пакеты.',
+        );
+        return;
+      }
+    }
+
     const maskPrefix = taskMask === '' ? null : Number(taskMask);
 
     if (
@@ -732,7 +781,9 @@ function ContentManager({ onBack }: ContentManagerProps) {
           ? { commands: taskAnswer }
           : taskType === 'scheme'
             ? { edges: schemeEdges }
-            : {},
+            : taskType === 'capture'
+              ? captureExpected ?? {}
+              : {},
       scheme_data: taskType === 'scheme' ? schemeData : {},
       explanation: taskExplanation,
       recommendation: taskRecommendation,
@@ -943,7 +994,9 @@ function ContentManager({ onBack }: ContentManagerProps) {
     setTaskAnswer(
       item.type === 'calc'
         ? item.expected_text_answer || ''
-        : readTextAnswer(item.correct_answer),
+        : item.type === 'capture'
+          ? JSON.stringify(item.correct_answer ?? {}, null, 2)
+          : readTextAnswer(item.correct_answer),
     );
     setTaskExplanation(item.explanation || '');
     setTaskRecommendation(item.recommendation || '');
@@ -1390,7 +1443,7 @@ function ContentManager({ onBack }: ContentManagerProps) {
                 ? 'Создавайте задания для эмуляции CLI. Эталонные команды указываются по одной на строку.'
                 : activeSection === 'calculations'
                   ? 'Создавайте расчётные задания с текстовым ответом или задачу на расчёт параметров IPv4-подсети.'
-                  : 'Создавайте задания существующих типов: текстовый ответ, расчёт подсети, интерактивная схема или CLI-эмуляция.'}
+                  : 'Создавайте задания: текстовый ответ, расчёт подсети, интерактивная схема, CLI-эмуляция или анализ сетевого захвата.'}
           </p>
 
           <form onSubmit={saveTask} style={formStyle}>
@@ -1435,6 +1488,7 @@ function ContentManager({ onBack }: ContentManagerProps) {
                     <option value="subnet">Калькулятор подсетей</option>
                     <option value="scheme">Интерактивная схема</option>
                     <option value="cli">Эмуляция CLI</option>
+                    <option value="capture">Анализ сетевого захвата</option>
                   </>
                 )}
               </select>
@@ -1474,6 +1528,24 @@ function ContentManager({ onBack }: ContentManagerProps) {
                   spellCheck={false}
                   style={{ ...inputStyle, fontFamily: 'monospace' }}
                 />
+              </label>
+            )}
+
+            {taskType === 'capture' && (
+              <label style={labelStyle}>
+                Эталон анализа захвата (JSON)
+                <textarea
+                  value={taskAnswer}
+                  onChange={event => setTaskAnswer(event.target.value)}
+                  rows={10}
+                  required
+                  spellCheck={false}
+                  placeholder={'{\n  "packet_count": 1,\n  "required_protocols": ["Ethernet", "IPv4", "ICMP"]\n}'}
+                  style={{ ...inputStyle, fontFamily: 'monospace' }}
+                />
+                <span style={mutedTextStyle}>
+                  Допустимые поля: packet_count, required_protocols и packets.
+                </span>
               </label>
             )}
 
@@ -1632,7 +1704,9 @@ function ContentManager({ onBack }: ContentManagerProps) {
                             ? 'Интерактивная схема'
                             : item.type === 'cli'
                               ? 'Эмуляция CLI'
-                              : item.type}
+                              : item.type === 'capture'
+                                ? 'Анализ сетевого захвата'
+                                : item.type}
                     </td>
                     <td style={cellStyle}>
                       {topics.find(topic => topic.id === item.topic)?.title || '—'}

@@ -108,6 +108,7 @@ class Task(models.Model):
         ("cli", "Эмуляция CLI"),
         ("subnet", "Калькулятор подсетей"),
         ("scheme", "Интерактивная схема"),
+        ("capture", "Анализ сетевого захвата"),
     )
 
     topic = models.ForeignKey(
@@ -124,13 +125,11 @@ class Task(models.Model):
     question_text = models.TextField(
         verbose_name="Текст задания",
     )
-
     expected_text_answer = models.TextField(
         blank=True,
         default="",
         verbose_name="Эталонный текстовый ответ",
     )
-
     correct_answer = models.JSONField(
         default=dict,
         blank=True,
@@ -141,7 +140,6 @@ class Task(models.Model):
         blank=True,
         verbose_name="Данные интерактивной схемы",
     )
-
     time_limit_minutes = models.PositiveIntegerField(
         default=10,
         validators=[

@@ -9,7 +9,7 @@ from .admin_views import (
 )
 from .auth_views import RegistrationView
 from .backup_views import DatabaseBackupView
-from .capture_views import CaptureImportView
+from .capture_views import CaptureImportView, CaptureTaskSubmitView
 from .exam_views import (
     FinalExamStartView,
     FinalExamSubmitView,
@@ -55,6 +55,11 @@ urlpatterns = [
         "captures/import/",
         CaptureImportView.as_view(),
         name="capture-import",
+    ),
+    path(
+        "tasks/<int:task_id>/submit-capture/",
+        CaptureTaskSubmitView.as_view(),
+        name="task-capture-submit",
     ),
     path(
         "tasks/<int:task_id>/upload-screenshot/",

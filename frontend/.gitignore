@@ -1,24 +1,45 @@
-# Logs
-logs
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Node.js и сборка
+node_modules/
+**/node_modules/
+dist/
+dist-ssr/
+
+# Логи и локальные настройки
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-node_modules
-dist
-dist-ssr
 *.local
+.env
+.env.*
+!.env.example
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
+# Базы данных и резервные копии
+db.sqlite3*
+*.sqlite3
+*.bak
+*.recovery-copy*
+backups/
+postgres-before-restore.sql
+sqlite-data*.json
+
+# Загруженные файлы и пользовательские данные
+media/
+
+# Редакторы
+.vscode/
+.idea/
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+
+# Захваты сетевого трафика
+*.pcap
+*.pcapng
+*.cap
+
+# Результаты тестов
+/coverage/
+/playwright-report/
+/test-results/
