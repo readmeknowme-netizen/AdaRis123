@@ -52,7 +52,10 @@ jobs:
       - name: Check Django configuration
         run: python manage.py check
 
-      - name: Run Django tests
+      - name: Run pytest suite
+        run: python -m pytest
+
+      - name: Run Django test suite
         run: python manage.py test
 
   frontend:
@@ -75,6 +78,14 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+ name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser E2E tests
+        run: npm run test:e2e:ci
+      - name: Run Jest tests
+        run: npm run test:ci
 
       - name: Run lint
         run: npm run lint
