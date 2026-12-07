@@ -53,7 +53,7 @@ jobs:
         run: python manage.py check
 
       - name: Run pytest suite
-        run: python -m pytest
+        run: python -m pytest --ds=config.settings
 
       - name: Run Django test suite
         run: python manage.py test
@@ -76,16 +76,15 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Install frontend dependencies
+        run: npm ci
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
       - name: Run browser E2E tests
         run: npm run test:e2e:ci
 
-
-      - name: Run browser E2E tests
-        run: npm run test:e2e:ci
-        
       - name: Run Jest tests
         run: npm run test:ci
 
