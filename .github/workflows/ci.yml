@@ -44,6 +44,7 @@ jobs:
 
       - name: Check Django configuration
         env:
+          DJANGO_SECRET_KEY: ci-only-test-key-not-for-production
           DB_NAME: learning
           DB_USER: learning
           DB_PASSWORD: learning_dev_password
@@ -53,6 +54,7 @@ jobs:
 
       - name: Run Django tests
         env:
+          DJANGO_SECRET_KEY: ci-only-test-key-not-for-production
           DB_NAME: learning
           DB_USER: learning
           DB_PASSWORD: learning_dev_password
