@@ -76,14 +76,16 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install frontend dependencies
-        run: npm ci
-
- name: Install Playwright Chromium
+      - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
       - name: Run browser E2E tests
         run: npm run test:e2e:ci
+
+
+      - name: Run browser E2E tests
+        run: npm run test:e2e:ci
+        
       - name: Run Jest tests
         run: npm run test:ci
 
