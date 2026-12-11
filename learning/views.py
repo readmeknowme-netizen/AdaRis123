@@ -703,6 +703,51 @@ class TaskViewSet(ActivityLogModelViewSetMixin, viewsets.ModelViewSet):
                             ],
                         }
 
+                elif task.type == "text":
+                    submitted_value = answer.get("value", "")
+                    expected_value = getattr(
+                        task,
+                        "expected_text_answer",
+                        "",
+                    )
+
+                    if not expected_value:
+                        legacy_value = task.correct_answer
+
+                        if isinstance(legacy_value, dict):
+                            expected_value = legacy_value.get("value", "")
+                        elif isinstance(legacy_value, str):
+                            expected_value = legacy_value
+                        else:
+                            expected_value = ""
+
+                    if (
+                        isinstance(submitted_value, str)
+                        and isinstance(expected_value, str)
+                    ):
+                        normalized_submitted = " ".join(
+                            submitted_value.split()
+                        ).casefold()
+                        normalized_expected = " ".join(
+                            expected_value.split()
+                        ).casefold()
+                        is_correct = (
+                            bool(normalized_expected)
+                            and normalized_submitted == normalized_expected
+                        )
+                    else:
+                        is_correct = False
+
+                    verdict = {
+                        "is_correct": is_correct,
+                        "expected": None,
+                        "errors": (
+                            []
+                            if is_correct
+                            else ["Ответ неверный."]
+                        ),
+                    }
+
                 elif task.type == "calc":
                     submitted_value = answer.get("value", "")
                     expected_value = getattr(

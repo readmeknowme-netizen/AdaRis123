@@ -27,6 +27,7 @@ services:
       DB_HOST: db
       DB_PORT: "5432"
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      PG_DUMP_PATH: /usr/bin/pg_dump
     ports:
       - "8000:8000"
     depends_on:

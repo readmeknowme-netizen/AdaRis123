@@ -5,7 +5,14 @@ import DOMPurify from 'dompurify';
 import api from './api/client';
 import RichTextEditor from './RichTextEditor';
 
-type TaskType = 'calc' | 'subnet' | 'cli' | 'test' | 'scheme' | 'capture';
+type TaskType =
+  | 'text'
+  | 'calc'
+  | 'subnet'
+  | 'cli'
+  | 'test'
+  | 'scheme'
+  | 'capture';
 
 type ContentSection =
   | 'modules'
@@ -14,7 +21,14 @@ type ContentSection =
   | 'quizzes'
   | 'calculations'
   | 'schemes'
+  | 'capture'
+  | 'subnet'
   | 'emulations';
+
+type TaskSection = Exclude<
+  ContentSection,
+  'modules' | 'topics' | 'quizzes'
+>;
 
 interface ModuleItem {
   id: number;
@@ -100,6 +114,34 @@ const DEFAULT_SCHEME_NODES: SchemeNode[] = [
   { id: 'switch1', label: 'Коммутатор', x: 400, y: 160 },
   { id: 'pc2', label: 'Компьютер 2', x: 680, y: 160 },
 ];
+
+const SECTION_DEFAULT_TYPE: Record<TaskSection, TaskType> = {
+  tasks: 'text',
+  calculations: 'calc',
+  schemes: 'scheme',
+  capture: 'capture',
+  subnet: 'subnet',
+  emulations: 'cli',
+};
+
+const TASK_TYPE_LABELS: Record<TaskType, string> = {
+  text: 'Текстовое задание',
+  test: 'Тест',
+  calc: 'Расчётная задача',
+  subnet: 'Калькулятор подсетей',
+  scheme: 'Интерактивная схема',
+  capture: 'Анализ сетевого захвата',
+  cli: 'Эмуляция CLI',
+};
+
+const SECTION_TITLES: Record<TaskSection, string> = {
+  tasks: 'Текстовые задания',
+  calculations: 'Расчётные задачи',
+  schemes: 'Интерактивные схемы',
+  capture: 'Анализ сетевого захвата',
+  subnet: 'Калькулятор подсетей',
+  emulations: 'Эмуляции CLI',
+};
 
 const ALLOWED_TAGS = [
   'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del',
@@ -339,7 +381,7 @@ function ContentManager({ onBack }: ContentManagerProps) {
 
   const [taskId, setTaskId] = useState<number | null>(null);
   const [taskTopic, setTaskTopic] = useState('');
-  const [taskType, setTaskType] = useState<TaskType>('calc');
+  const [taskType, setTaskType] = useState<TaskType>('text');
   const [taskQuestion, setTaskQuestion] = useState('');
   const [taskAnswer, setTaskAnswer] = useState('');
   const [taskExplanation, setTaskExplanation] = useState('');
@@ -413,7 +455,7 @@ function ContentManager({ onBack }: ContentManagerProps) {
     setTopicEditorResetKey(key => key + 1);
   };
 
-  const resetTaskForm = (type: TaskType = 'calc') => {
+  const resetTaskForm = (type: TaskType = 'text') => {
     setTaskId(null);
     setTaskTopic('');
     setTaskType(type);
@@ -442,19 +484,11 @@ function ContentManager({ onBack }: ContentManagerProps) {
     setQuizPassPercent('70');
   };
 
-  const openTaskSection = (
-    section: 'tasks' | 'calculations' | 'schemes' | 'emulations',
-  ) => {
+  const openTaskSection = (section: TaskSection) => {
     setActiveSection(section);
 
-    if (taskId !== null) return;
-
-    if (section === 'schemes') {
-      resetTaskForm('scheme');
-    } else if (section === 'emulations') {
-      resetTaskForm('cli');
-    } else if (section === 'calculations') {
-      resetTaskForm('calc');
+    if (taskId === null) {
+      resetTaskForm(SECTION_DEFAULT_TYPE[section]);
     }
   };
 
@@ -641,8 +675,15 @@ function ContentManager({ onBack }: ContentManagerProps) {
       return;
     }
 
-    if (taskType === 'calc' && !taskAnswer.trim()) {
-      setError('Введите эталонный текстовый ответ.');
+    if (
+      (taskType === 'text' || taskType === 'calc')
+      && !taskAnswer.trim()
+    ) {
+      setError(
+        taskType === 'text'
+          ? 'Введите эталонный ответ текстового задания.'
+          : 'Введите эталонный ответ расчётной задачи.',
+      );
       return;
     }
 
@@ -775,7 +816,9 @@ function ContentManager({ onBack }: ContentManagerProps) {
       type: taskType,
       question_text: taskQuestion.trim(),
       expected_text_answer:
-        taskType === 'calc' ? taskAnswer.trim() : '',
+        taskType === 'text' || taskType === 'calc'
+          ? taskAnswer.trim()
+          : '',
       correct_answer:
         taskType === 'cli'
           ? { commands: taskAnswer }
@@ -802,7 +845,12 @@ function ContentManager({ onBack }: ContentManagerProps) {
         setNotice('Задание сохранено.');
       }
 
-      resetTaskForm(taskType);
+      if (isTaskSection(activeSection)) {
+        resetTaskForm(SECTION_DEFAULT_TYPE[activeSection]);
+      } else {
+        resetTaskForm('text');
+      }
+
       await loadAll();
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Не удалось сохранить задание.'));
@@ -986,13 +1034,31 @@ function ContentManager({ onBack }: ContentManagerProps) {
     setTopicEditorResetKey(key => key + 1);
   };
 
+  const sectionForTaskType = (type: TaskType): TaskSection => {
+    switch (type) {
+      case 'text':
+      case 'test':
+        return 'tasks';
+      case 'calc':
+        return 'calculations';
+      case 'subnet':
+        return 'subnet';
+      case 'scheme':
+        return 'schemes';
+      case 'capture':
+        return 'capture';
+      case 'cli':
+        return 'emulations';
+    }
+  };
+
   const editTask = (item: TaskItem) => {
     setTaskId(item.id);
     setTaskTopic(String(item.topic));
     setTaskType(item.type);
     setTaskQuestion(item.question_text);
     setTaskAnswer(
-      item.type === 'calc'
+      item.type === 'text' || item.type === 'calc'
         ? item.expected_text_answer || ''
         : item.type === 'capture'
           ? JSON.stringify(item.correct_answer ?? {}, null, 2)
@@ -1008,14 +1074,9 @@ function ContentManager({ onBack }: ContentManagerProps) {
     if (item.type === 'scheme') {
       setSchemeNodesText(formatSchemeNodes(readSchemeNodes(item.scheme_data)));
       setSchemeEdgesText(formatSchemeEdges(readSchemeEdges(item.correct_answer)));
-      setActiveSection('schemes');
-    } else if (item.type === 'cli') {
-      setActiveSection('emulations');
-    } else if (item.type === 'calc' || item.type === 'subnet') {
-      setActiveSection('calculations');
-    } else {
-      setActiveSection('tasks');
     }
+
+    setActiveSection(sectionForTaskType(item.type));
   };
 
   const editQuiz = (item: QuizItem) => {
@@ -1037,37 +1098,45 @@ function ContentManager({ onBack }: ContentManagerProps) {
     setActiveSection('quizzes');
   };
 
+  const isTaskSection = (section: ContentSection): section is TaskSection =>
+    section !== 'modules'
+    && section !== 'topics'
+    && section !== 'quizzes';
+
   const previewHtml = sanitizeHtml(topicContent);
-  const ordinaryTasks = tasks.filter(task => task.type !== 'test');
 
-  const visibleTasks = (() => {
-    if (activeSection === 'calculations') {
-      return ordinaryTasks.filter(
-        task => task.type === 'calc' || task.type === 'subnet',
-      );
-    }
+  const taskCount = (type: TaskType) =>
+    tasks.filter(task => task.type === type).length;
 
-    if (activeSection === 'schemes') {
-      return ordinaryTasks.filter(task => task.type === 'scheme');
-    }
-
-    if (activeSection === 'emulations') {
-      return ordinaryTasks.filter(task => task.type === 'cli');
-    }
-
-    return ordinaryTasks;
-  })();
+  const visibleTasks = tasks.filter(task => {
+    if (activeSection === 'tasks') return task.type === 'text';
+    if (activeSection === 'calculations') return task.type === 'calc';
+    if (activeSection === 'schemes') return task.type === 'scheme';
+    if (activeSection === 'capture') return task.type === 'capture';
+    if (activeSection === 'subnet') return task.type === 'subnet';
+    if (activeSection === 'emulations') return task.type === 'cli';
+    return false;
+  });
 
   const sectionDisplay = (section: ContentSection) => ({
     ...sectionStyle,
     display: activeSection === section ? 'block' : 'none',
   });
 
-  const isTaskSection = (
-    activeSection === 'tasks'
-    || activeSection === 'calculations'
-    || activeSection === 'schemes'
-    || activeSection === 'emulations'
+  const renderTaskTab = (
+    section: TaskSection,
+    title: string,
+    count: number,
+  ) => (
+    <button
+      key={section}
+      type="button"
+      aria-pressed={activeSection === section}
+      onClick={() => openTaskSection(section)}
+      style={tabButtonStyle(activeSection === section)}
+    >
+      {title} ({count})
+    </button>
   );
 
   return (
@@ -1097,50 +1166,45 @@ function ContentManager({ onBack }: ContentManagerProps) {
           Темы ({topics.length})
         </button>
 
-        <button
-          type="button"
-          aria-pressed={activeSection === 'tasks'}
-          onClick={() => openTaskSection('tasks')}
-          style={tabButtonStyle(activeSection === 'tasks')}
-        >
-          Задания ({ordinaryTasks.length})
-        </button>
+        {renderTaskTab('tasks', 'Текстовые задания', taskCount('text'))}
 
         <button
           type="button"
           aria-pressed={activeSection === 'quizzes'}
-          onClick={() => setActiveSection('quizzes')}
+          onClick={() => {
+            setActiveSection('quizzes');
+            if (quizId === null) resetQuizForm();
+          }}
           style={tabButtonStyle(activeSection === 'quizzes')}
         >
           Тесты ({quizzes.length})
         </button>
 
-        <button
-          type="button"
-          aria-pressed={activeSection === 'calculations'}
-          onClick={() => openTaskSection('calculations')}
-          style={tabButtonStyle(activeSection === 'calculations')}
-        >
-          Расчётные задачи
-        </button>
-
-        <button
-          type="button"
-          aria-pressed={activeSection === 'schemes'}
-          onClick={() => openTaskSection('schemes')}
-          style={tabButtonStyle(activeSection === 'schemes')}
-        >
-          Интерактивные схемы ({tasks.filter(task => task.type === 'scheme').length})
-        </button>
-
-        <button
-          type="button"
-          aria-pressed={activeSection === 'emulations'}
-          onClick={() => openTaskSection('emulations')}
-          style={tabButtonStyle(activeSection === 'emulations')}
-        >
-          Эмуляции ({tasks.filter(task => task.type === 'cli').length})
-        </button>
+        {renderTaskTab(
+          'calculations',
+          'Расчётные задачи',
+          taskCount('calc'),
+        )}
+        {renderTaskTab(
+          'schemes',
+          'Интерактивные схемы',
+          taskCount('scheme'),
+        )}
+        {renderTaskTab(
+          'capture',
+          'Анализ сетевого захвата',
+          taskCount('capture'),
+        )}
+        {renderTaskTab(
+          'subnet',
+          'Калькулятор подсетей',
+          taskCount('subnet'),
+        )}
+        {renderTaskTab(
+          'emulations',
+          'Эмуляции CLI',
+          taskCount('cli'),
+        )}
       </nav>
 
       {notice && <p style={noticeStyle}>{notice}</p>}
@@ -1184,6 +1248,7 @@ function ContentManager({ onBack }: ContentManagerProps) {
             <button type="submit" style={buttonStyle('#2563eb')}>
               {moduleId === null ? 'Создать модуль' : 'Сохранить модуль'}
             </button>
+
             {moduleId !== null && (
               <button
                 type="button"
@@ -1213,20 +1278,22 @@ function ContentManager({ onBack }: ContentManagerProps) {
                   <td style={cellStyle}>{item.title}</td>
                   <td style={cellStyle}>{item.order}</td>
                   <td style={cellStyle}>
-                    <button
-                      type="button"
-                      onClick={() => editModule(item)}
-                      style={smallButton('#2563eb')}
-                    >
-                      Изменить
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void removeModule(item.id)}
-                      style={smallButton('#dc2626')}
-                    >
-                      Удалить
-                    </button>
+                    <div style={tableActionsStyle}>
+                      <button
+                        type="button"
+                        onClick={() => editModule(item)}
+                        style={smallButton('#2563eb')}
+                      >
+                        Изменить
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removeModule(item.id)}
+                        style={smallButton('#dc2626')}
+                      >
+                        Удалить
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1353,6 +1420,7 @@ function ContentManager({ onBack }: ContentManagerProps) {
             <button type="submit" style={buttonStyle('#2563eb')}>
               {topicId === null ? 'Создать тему' : 'Сохранить тему'}
             </button>
+
             {topicId !== null && (
               <button
                 type="button"
@@ -1390,27 +1458,29 @@ function ContentManager({ onBack }: ContentManagerProps) {
                     {item.is_available ? 'Открыта' : 'Закрыта'}
                   </td>
                   <td style={cellStyle}>
-                    <button
-                      type="button"
-                      onClick={() => editTopic(item)}
-                      style={smallButton('#2563eb')}
-                    >
-                      Изменить
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void toggleTopicAvailability(item)}
-                      style={smallButton(item.is_available ? '#b45309' : '#059669')}
-                    >
-                      {item.is_available ? 'Закрыть' : 'Открыть'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void removeTopic(item.id)}
-                      style={smallButton('#dc2626')}
-                    >
-                      Удалить
-                    </button>
+                    <div style={tableActionsStyle}>
+                      <button
+                        type="button"
+                        onClick={() => editTopic(item)}
+                        style={smallButton('#2563eb')}
+                      >
+                        Изменить
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void toggleTopicAvailability(item)}
+                        style={smallButton(item.is_available ? '#b45309' : '#059669')}
+                      >
+                        {item.is_available ? 'Закрыть' : 'Открыть'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removeTopic(item.id)}
+                        style={smallButton('#dc2626')}
+                      >
+                        Удалить
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1424,17 +1494,9 @@ function ContentManager({ onBack }: ContentManagerProps) {
         </div>
       </section>
 
-      {isTaskSection && (
+      {isTaskSection(activeSection) && (
         <section style={sectionStyle}>
-          <h2>
-            {activeSection === 'calculations'
-              ? 'Расчётные задачи'
-              : activeSection === 'schemes'
-                ? 'Интерактивные схемы'
-                : activeSection === 'emulations'
-                  ? 'Эмуляции CLI'
-                  : 'Задания'}
-          </h2>
+          <h2>{SECTION_TITLES[activeSection]}</h2>
 
           <p style={mutedTextStyle}>
             {activeSection === 'schemes'
@@ -1442,8 +1504,12 @@ function ContentManager({ onBack }: ContentManagerProps) {
               : activeSection === 'emulations'
                 ? 'Создавайте задания для эмуляции CLI. Эталонные команды указываются по одной на строку.'
                 : activeSection === 'calculations'
-                  ? 'Создавайте расчётные задания с текстовым ответом или задачу на расчёт параметров IPv4-подсети.'
-                  : 'Создавайте задания: текстовый ответ, расчёт подсети, интерактивная схема, CLI-эмуляция или анализ сетевого захвата.'}
+                  ? 'Создавайте расчётные задания с текстовым эталонным ответом.'
+                  : activeSection === 'subnet'
+                    ? 'Создавайте задания на расчёт параметров IPv4-подсети.'
+                    : activeSection === 'capture'
+                      ? 'Создавайте задания на анализ сетевого захвата. Эталон задаётся в формате JSON.'
+                      : 'Создавайте текстовые задания с эталонным ответом.'}
           </p>
 
           <form onSubmit={saveTask} style={formStyle}>
@@ -1467,29 +1533,20 @@ function ContentManager({ onBack }: ContentManagerProps) {
               <select
                 value={taskType}
                 onChange={event => setTaskType(event.target.value as TaskType)}
-                style={inputStyle}
                 disabled={
-                  activeSection === 'schemes'
-                  || activeSection === 'emulations'
+                  activeSection !== 'tasks'
+                  && activeSection !== 'calculations'
                 }
+                style={inputStyle}
               >
-                {activeSection === 'calculations' ? (
-                  <>
-                    <option value="calc">Расчётная задача — текстовый ответ</option>
-                    <option value="subnet">Расчёт IPv4-подсети</option>
-                  </>
-                ) : activeSection === 'schemes' ? (
-                  <option value="scheme">Интерактивная схема</option>
-                ) : activeSection === 'emulations' ? (
-                  <option value="cli">Эмуляция CLI</option>
+                {activeSection === 'tasks' ? (
+                  <option value="text">Текстовое задание</option>
+                ) : activeSection === 'calculations' ? (
+                  <option value="calc">Расчётная задача</option>
                 ) : (
-                  <>
-                    <option value="calc">Текстовый ответ</option>
-                    <option value="subnet">Калькулятор подсетей</option>
-                    <option value="scheme">Интерактивная схема</option>
-                    <option value="cli">Эмуляция CLI</option>
-                    <option value="capture">Анализ сетевого захвата</option>
-                  </>
+                  <option value={SECTION_DEFAULT_TYPE[activeSection]}>
+                    {TASK_TYPE_LABELS[SECTION_DEFAULT_TYPE[activeSection]]}
+                  </option>
                 )}
               </select>
             </label>
@@ -1505,12 +1562,15 @@ function ContentManager({ onBack }: ContentManagerProps) {
               />
             </label>
 
-            {taskType === 'calc' && (
+            {(taskType === 'text' || taskType === 'calc') && (
               <label style={labelStyle}>
-                Эталонный текстовый ответ
-                <input
+                {taskType === 'text'
+                  ? 'Эталонный ответ'
+                  : 'Эталонный ответ расчётной задачи'}
+                <textarea
                   value={taskAnswer}
                   onChange={event => setTaskAnswer(event.target.value)}
+                  rows={3}
                   required
                   style={inputStyle}
                 />
@@ -1663,16 +1723,13 @@ function ContentManager({ onBack }: ContentManagerProps) {
               <button type="submit" style={buttonStyle('#2563eb')}>
                 {taskId === null ? 'Создать задание' : 'Сохранить задание'}
               </button>
+
               {taskId !== null && (
                 <button
                   type="button"
-                  onClick={() => resetTaskForm(
-                    activeSection === 'schemes'
-                      ? 'scheme'
-                      : activeSection === 'emulations'
-                        ? 'cli'
-                        : 'calc',
-                  )}
+                  onClick={() =>
+                    resetTaskForm(SECTION_DEFAULT_TYPE[activeSection])
+                  }
                   style={buttonStyle('#6b7280')}
                 >
                   Отменить
@@ -1695,39 +1752,29 @@ function ContentManager({ onBack }: ContentManagerProps) {
               <tbody>
                 {visibleTasks.map(item => (
                   <tr key={item.id}>
-                    <td style={cellStyle}>
-                      {item.type === 'calc'
-                        ? 'Расчётная задача'
-                        : item.type === 'subnet'
-                          ? 'Расчёт подсети'
-                          : item.type === 'scheme'
-                            ? 'Интерактивная схема'
-                            : item.type === 'cli'
-                              ? 'Эмуляция CLI'
-                              : item.type === 'capture'
-                                ? 'Анализ сетевого захвата'
-                                : item.type}
-                    </td>
+                    <td style={cellStyle}>{TASK_TYPE_LABELS[item.type]}</td>
                     <td style={cellStyle}>
                       {topics.find(topic => topic.id === item.topic)?.title || '—'}
                     </td>
                     <td style={cellStyle}>{item.question_text}</td>
                     <td style={cellStyle}>{item.time_limit_minutes} мин.</td>
                     <td style={cellStyle}>
-                      <button
-                        type="button"
-                        onClick={() => editTask(item)}
-                        style={smallButton('#2563eb')}
-                      >
-                        Изменить
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void removeTask(item.id)}
-                        style={smallButton('#dc2626')}
-                      >
-                        Удалить
-                      </button>
+                      <div style={tableActionsStyle}>
+                        <button
+                          type="button"
+                          onClick={() => editTask(item)}
+                          style={smallButton('#2563eb')}
+                        >
+                          Изменить
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void removeTask(item.id)}
+                          style={smallButton('#dc2626')}
+                        >
+                          Удалить
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1873,6 +1920,7 @@ function ContentManager({ onBack }: ContentManagerProps) {
             <button type="submit" style={buttonStyle('#2563eb')}>
               {quizId === null ? 'Создать тест' : 'Сохранить тест'}
             </button>
+
             {quizId !== null && (
               <button
                 type="button"
@@ -1909,20 +1957,22 @@ function ContentManager({ onBack }: ContentManagerProps) {
                   <td style={cellStyle}>{item.time_limit_minutes} мин.</td>
                   <td style={cellStyle}>{item.pass_percent}%</td>
                   <td style={cellStyle}>
-                    <button
-                      type="button"
-                      onClick={() => editQuiz(item)}
-                      style={smallButton('#2563eb')}
-                    >
-                      Изменить
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void removeQuiz(item)}
-                      style={smallButton('#dc2626')}
-                    >
-                      Удалить
-                    </button>
+                    <div style={tableActionsStyle}>
+                      <button
+                        type="button"
+                        onClick={() => editQuiz(item)}
+                        style={smallButton('#2563eb')}
+                      >
+                        Изменить
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removeQuiz(item)}
+                        style={smallButton('#dc2626')}
+                      >
+                        Удалить
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1955,8 +2005,8 @@ const sectionStyle = {
 };
 
 const tabsStyle = {
-  display: 'flex',
-  flexWrap: 'wrap' as const,
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
   gap: '8px',
   margin: '20px 0',
   paddingBottom: '12px',
@@ -1964,7 +2014,13 @@ const tabsStyle = {
 };
 
 const tabButtonStyle = (active: boolean) => ({
-  padding: '10px 16px',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  width: '100%',
+  minHeight: '44px',
+  padding: '10px 12px',
+  boxSizing: 'border-box' as const,
   background: active ? '#2563eb' : '#f3f4f6',
   color: active ? '#ffffff' : '#374151',
   border: '1px solid',
@@ -1972,6 +2028,7 @@ const tabButtonStyle = (active: boolean) => ({
   borderRadius: '6px',
   cursor: 'pointer',
   fontWeight: active ? 'bold' as const : 'normal' as const,
+  textAlign: 'center' as const,
 });
 
 const formStyle = {
@@ -2006,29 +2063,49 @@ const inputStyle = {
 
 const actionsStyle = {
   display: 'flex',
+  alignItems: 'stretch',
   gap: '10px',
   flexWrap: 'wrap' as const,
 };
 
 const buttonStyle = (background: string) => ({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minWidth: '150px',
+  minHeight: '42px',
   padding: '10px 16px',
+  boxSizing: 'border-box' as const,
   background,
   color: 'white',
   border: 'none',
   borderRadius: '6px',
   cursor: 'pointer',
+  textAlign: 'center' as const,
 });
 
+const tableActionsStyle = {
+  display: 'flex',
+  alignItems: 'stretch',
+  gap: '6px',
+  flexWrap: 'wrap' as const,
+};
+
 const smallButton = (background: string) => ({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minWidth: '92px',
+  minHeight: '34px',
   padding: '6px 10px',
-  marginRight: '6px',
-  marginBottom: '4px',
+  boxSizing: 'border-box' as const,
   background,
   color: 'white',
   border: 'none',
   borderRadius: '5px',
   cursor: 'pointer',
   fontSize: '13px',
+  textAlign: 'center' as const,
 });
 
 const tableWrapperStyle = {

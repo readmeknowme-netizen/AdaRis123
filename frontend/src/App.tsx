@@ -291,19 +291,6 @@ function App() {
     );
   }
 
-  // Преподаватель не должен попасть на страницу прохождения задания.
-  if (selectedTaskId !== null && role !== 'teacher') {
-    return (
-      <>
-        {roleBanner}
-        <TaskPage
-          taskId={selectedTaskId}
-          onBack={() => setSelectedTaskId(null)}
-        />
-      </>
-    );
-  }
-
   // Преподаватель не должен попасть на страницу прохождения теста.
   if (selectedQuizId !== null && role !== 'teacher') {
     return (
@@ -419,22 +406,43 @@ function App() {
     return (
       <>
         {roleBanner}
-        <div style={mapBackStyle}>
-          <button
-            type="button"
-            onClick={() => setShowKnowledgeMap(false)}
-            style={buttonStyle('#6b7280')}
-          >
-            ← Назад в кабинет
-          </button>
+
+        {selectedTaskId === null && (
+          <div style={mapBackStyle}>
+            <button
+              type="button"
+              onClick={() => setShowKnowledgeMap(false)}
+              style={buttonStyle('#6b7280')}
+            >
+              ← Назад в кабинет
+            </button>
+          </div>
+        )}
+
+        {/*
+          KnowledgeMap не размонтируется при открытии задания.
+          Поэтому его выбранный модуль, тема и раздел со списком заданий
+          сохраняются, а после закрытия TaskPage снова становятся видимыми.
+        */}
+        <div
+          style={{
+            display: selectedTaskId === null ? 'block' : 'none',
+          }}
+        >
+          <KnowledgeMap
+            role={role}
+            onLogout={logout}
+            onSelectTask={selectTask}
+            onSelectQuiz={selectQuiz}
+          />
         </div>
 
-        <KnowledgeMap
-          role={role}
-          onLogout={logout}
-          onSelectTask={selectTask}
-          onSelectQuiz={selectQuiz}
-        />
+        {selectedTaskId !== null && role !== 'teacher' && (
+          <TaskPage
+            taskId={selectedTaskId}
+            onBack={() => setSelectedTaskId(null)}
+          />
+        )}
       </>
     );
   }

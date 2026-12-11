@@ -158,6 +158,14 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
   const isTimeExpired = secondsLeft !== null && secondsLeft <= 0;
   const isClosed = isDeadlineClosed || isTimeExpired;
 
+  const showVerdictAndReturn = (result: Verdict) => {
+    setVerdict(result);
+
+    window.setTimeout(() => {
+      onBack();
+    }, 1800);
+  };
+
   const handleSubmit = async () => {
     if (!task || !attempt || submitting) return;
 
@@ -179,14 +187,25 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
       return;
     }
 
-    if (task.type === 'calc' && !String(answer.value || '').trim()) {
+    if (
+      task.type === 'text'
+      && !String(answer.value ?? '').trim()
+    ) {
+      setError('Введите ответ перед отправкой.');
+      return;
+    }
+
+    if (
+      task.type === 'calc'
+      && !String(answer.value ?? '').trim()
+    ) {
       setError('Введите ответ перед отправкой.');
       return;
     }
 
     if (
       task.type === 'cli'
-      && !String(answer.commands || '').trim()
+      && !String(answer.commands ?? '').trim()
     ) {
       setError('Введите CLI-команды перед отправкой.');
       return;
@@ -220,7 +239,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
           formData,
         );
 
-        setVerdict(response.data);
+        showVerdictAndReturn(response.data);
       } else if (task.type === 'cli') {
         let screenshotPath: string | undefined;
 
@@ -242,7 +261,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
           {
             attempt_id: attempt.attempt_id,
             answer: {
-              commands: String(answer.commands || ''),
+              commands: String(answer.commands ?? ''),
               ...(screenshotPath
                 ? { screenshot_path: screenshotPath }
                 : {}),
@@ -250,7 +269,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
           },
         );
 
-        setVerdict(response.data);
+        showVerdictAndReturn(response.data);
       } else {
         const response = await api.post<Verdict>(
           `/tasks/${taskId}/submit/`,
@@ -260,7 +279,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
           },
         );
 
-        setVerdict(response.data);
+        showVerdictAndReturn(response.data);
       }
     } catch (requestError: any) {
       setError(
@@ -286,7 +305,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
       <div style={{ padding: '40px', textAlign: 'center', color: '#b91c1c' }}>
         <p>{error || 'Задание не найдено.'}</p>
         <button type="button" onClick={onBack} style={backButtonStyle}>
-          ← Назад к карте
+          ← Назад к списку заданий
         </button>
       </div>
     );
@@ -301,7 +320,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
   return (
     <main style={pageStyle}>
       <button type="button" onClick={onBack} style={backButtonStyle}>
-        ← Назад к карте
+        ← Назад к списку заданий
       </button>
 
       <h1 style={{ color: '#2563eb' }}>{task.question_text}</h1>
@@ -345,6 +364,24 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
         </div>
       ) : (
         <>
+          {task.type === 'text' && (
+            <div style={fieldsStyle}>
+              <label style={labelStyle}>
+                Ваш ответ:
+                <textarea
+                  disabled={isClosed || submitting}
+                  value={String(answer.value ?? '')}
+                  onChange={event =>
+                    setAnswer({ ...answer, value: event.target.value })
+                  }
+                  rows={6}
+                  placeholder="Введите ответ"
+                  style={textAreaStyle}
+                />
+              </label>
+            </div>
+          )}
+
           {task.type === 'calc' && (
             <div style={fieldsStyle}>
               <label style={labelStyle}>
@@ -352,7 +389,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
                 <input
                   type="text"
                   disabled={isClosed || submitting}
-                  value={String(answer.value || '')}
+                  value={String(answer.value ?? '')}
                   onChange={event =>
                     setAnswer({ ...answer, value: event.target.value })
                   }
@@ -370,7 +407,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
                 <input
                   type="text"
                   disabled={isClosed || submitting}
-                  value={String(answer.ip || '')}
+                  value={String(answer.ip ?? '')}
                   onChange={event =>
                     setAnswer({ ...answer, ip: event.target.value })
                   }
@@ -384,7 +421,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
                 <input
                   type="number"
                   disabled={isClosed || submitting}
-                  value={String(answer.mask || '')}
+                  value={String(answer.mask ?? '')}
                   onChange={event =>
                     setAnswer({
                       ...answer,
@@ -403,7 +440,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
                 <input
                   type="text"
                   disabled={isClosed || submitting}
-                  value={String(answer.network || '')}
+                  value={String(answer.network ?? '')}
                   onChange={event =>
                     setAnswer({ ...answer, network: event.target.value })
                   }
@@ -417,7 +454,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
                 <input
                   type="text"
                   disabled={isClosed || submitting}
-                  value={String(answer.broadcast || '')}
+                  value={String(answer.broadcast ?? '')}
                   onChange={event =>
                     setAnswer({ ...answer, broadcast: event.target.value })
                   }
@@ -448,7 +485,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
                 Введите CLI-команды — по одной на строку:
                 <textarea
                   disabled={isClosed || submitting}
-                  value={String(answer.commands || '')}
+                  value={String(answer.commands ?? '')}
                   onChange={event =>
                     setAnswer({ ...answer, commands: event.target.value })
                   }
@@ -509,12 +546,13 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
             </section>
           )}
 
-          {task.type !== 'calc'
+          {task.type !== 'text'
+            && task.type !== 'calc'
             && task.type !== 'subnet'
             && task.type !== 'cli'
             && task.type !== 'capture' && (
               <p style={unsupportedStyle}>
-                Для этого типа задания форма ответа пока не настроена.
+                Для типа задания «{task.type}» форма ответа пока не настроена.
               </p>
           )}
 
@@ -539,6 +577,7 @@ function TaskPage({ taskId, onBack }: TaskPageProps) {
 
       {verdict && (
         <section
+          role="status"
           style={{
             marginTop: '25px',
             padding: '20px',
@@ -660,6 +699,12 @@ const inputStyle = {
   boxSizing: 'border-box' as const,
   font: 'inherit',
   fontWeight: 'normal' as const,
+};
+
+const textAreaStyle = {
+  ...inputStyle,
+  minHeight: '140px',
+  resize: 'vertical' as const,
 };
 
 const cliSectionStyle = {

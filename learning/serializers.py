@@ -154,7 +154,7 @@ class TaskSerializer(serializers.ModelSerializer):
                     )
                 })
 
-        elif task_type == "calc":
+        elif task_type in ("text", "calc"):
             if (
                 not isinstance(expected_text_answer, str)
                 or not expected_text_answer.strip()
@@ -261,12 +261,17 @@ class QuizSerializer(serializers.ModelSerializer):
         if task is not None:
             if task.type != "test":
                 raise serializers.ValidationError({
-                    "task": "Для теста можно выбрать только задание типа «Тест»."
+                    "task": (
+                        "Для теста можно выбрать только задание "
+                        "типа «Тест»."
+                    )
                 })
 
             if topic is not None and task.topic_id != topic.id:
                 raise serializers.ValidationError({
-                    "task": "Вопрос теста должен принадлежать выбранной теме."
+                    "task": (
+                        "Вопрос теста должен принадлежать выбранной теме."
+                    )
                 })
 
             if question_count != 1:

@@ -104,6 +104,7 @@ class Topic(models.Model):
 class Task(models.Model):
     TYPE_CHOICES = (
         ("test", "Тест"),
+        ("text", "Текстовое задание"),
         ("calc", "Расчётная задача"),
         ("cli", "Эмуляция CLI"),
         ("subnet", "Калькулятор подсетей"),

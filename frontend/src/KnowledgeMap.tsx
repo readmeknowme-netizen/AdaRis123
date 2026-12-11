@@ -75,7 +75,13 @@ interface ModuleCardData extends ModuleRecord {
   progress: number;
 }
 
-type TopicSection = 'lecture' | 'quizzes' | 'tasks';
+type ActivitySection =
+  | 'tasks'
+  | 'calculations'
+  | 'schemes'
+  | 'emulations';
+
+type TopicSection = 'lecture' | 'quizzes' | ActivitySection;
 
 function formatDate(value: string | null): string {
   if (!value) return '';
@@ -220,13 +226,77 @@ function getFallbackModuleCompletion(
   );
 }
 
+function normalizeTaskType(type: string): string {
+  return type
+    .toLocaleLowerCase('ru-RU')
+    .replace(/ё/g, 'е')
+    .replace(/[\s_-]+/g, '');
+}
+
+function getTaskSection(type: string): ActivitySection {
+  const normalized = normalizeTaskType(type);
+
+  if (
+    normalized.includes('calculation')
+    || normalized.includes('расчет')
+    || normalized.includes('расчетная')
+    || normalized.includes('расчетнаязадача')
+  ) {
+    return 'calculations';
+  }
+
+  if (
+    normalized.includes('scheme')
+    || normalized.includes('схем')
+    || normalized.includes('interactive')
+    || normalized.includes('интерактив')
+  ) {
+    return 'schemes';
+  }
+
+  if (
+    normalized.includes('emulation')
+    || normalized.includes('эмуляц')
+    || normalized.includes('simulator')
+    || normalized.includes('симуляц')
+  ) {
+    return 'emulations';
+  }
+
+  return 'tasks';
+}
+
+function isTestTask(type: string): boolean {
+  const normalized = normalizeTaskType(type);
+
+  return (
+    normalized === 'test'
+    || normalized === 'quiz'
+    || normalized.includes('тест')
+  );
+}
+
+const activityTitles: Record<ActivitySection, string> = {
+  tasks: 'Задания',
+  calculations: 'Расчётные задачи',
+  schemes: 'Интерактивные схемы',
+  emulations: 'Эмуляции',
+};
+
 function KnowledgeMap({
   role,
   onLogout,
   onSelectTask,
   onSelectQuiz,
 }: KnowledgeMapProps) {
-  const isTeacher = role === 'teacher';
+  const normalizedRole = role.toLocaleLowerCase('ru-RU');
+  const isTeacher = normalizedRole === 'teacher';
+  const isStaff = [
+    'teacher',
+    'admin',
+    'administrator',
+  ].includes(normalizedRole);
+  const showProgress = !isStaff;
 
   const [modules, setModules] = useState<ModuleCardData[]>([]);
   const [selectedModuleId, setSelectedModuleId] = useState<number | null>(null);
@@ -457,10 +527,22 @@ function KnowledgeMap({
     [tasks, selectedTopicId],
   );
 
-  const practicalTasks = useMemo(
-    () => selectedTopicTasks.filter(task => task.type !== 'test'),
-    [selectedTopicTasks],
-  );
+  const selectedActivityTasks = useMemo(() => {
+    if (
+      selectedTopicSection !== 'tasks'
+      && selectedTopicSection !== 'calculations'
+      && selectedTopicSection !== 'schemes'
+      && selectedTopicSection !== 'emulations'
+    ) {
+      return [];
+    }
+
+    return selectedTopicTasks.filter(
+      task =>
+        !isTestTask(task.type)
+        && getTaskSection(task.type) === selectedTopicSection,
+    );
+  }, [selectedTopicTasks, selectedTopicSection]);
 
   const topicQuizzes = useMemo(
     () => quizzes.filter(quiz => quiz.topic === selectedTopicId),
@@ -542,25 +624,29 @@ function KnowledgeMap({
           <p style={descriptionStyle}>{selectedModule.description}</p>
         )}
 
-        <div
-          style={progressTrackStyle}
-          role="progressbar"
-          aria-label={`Общий прогресс модуля ${selectedModule.title}`}
-          aria-valuenow={clampPercent(selectedModule.progress)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div
-            style={{
-              ...progressBarStyle,
-              width: `${clampPercent(selectedModule.progress)}%`,
-            }}
-          />
-        </div>
+        {showProgress && (
+          <>
+            <div
+              style={progressTrackStyle}
+              role="progressbar"
+              aria-label={`Общий прогресс модуля ${selectedModule.title}`}
+              aria-valuenow={clampPercent(selectedModule.progress)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                style={{
+                  ...progressBarStyle,
+                  width: `${clampPercent(selectedModule.progress)}%`,
+                }}
+              />
+            </div>
 
-        <p style={mutedStyle}>
-          Общий прогресс модуля: {clampPercent(selectedModule.progress)}%
-        </p>
+            <p style={mutedStyle}>
+              Общий прогресс модуля: {clampPercent(selectedModule.progress)}%
+            </p>
+          </>
+        )}
 
         {error && <p style={errorStyle}>{error}</p>}
 
@@ -602,15 +688,25 @@ function KnowledgeMap({
                 Тесты
               </button>
 
-              <button
-                type="button"
-                onClick={() => setSelectedTopicSection('tasks')}
-                style={topicSectionButtonStyle(
-                  selectedTopicSection === 'tasks',
-                )}
-              >
-                Задания
-              </button>
+              {(
+                [
+                  ['tasks', 'Задания'],
+                  ['calculations', 'Расчётные задачи'],
+                  ['schemes', 'Интерактивные схемы'],
+                  ['emulations', 'Эмуляции'],
+                ] as const
+              ).map(([section, title]) => (
+                <button
+                  key={section}
+                  type="button"
+                  onClick={() => setSelectedTopicSection(section)}
+                  style={topicSectionButtonStyle(
+                    selectedTopicSection === section,
+                  )}
+                >
+                  {title}
+                </button>
+              ))}
             </div>
 
             {selectedTopicSection === 'lecture' && (
@@ -646,7 +742,7 @@ function KnowledgeMap({
                   <div style={itemListStyle}>
                     {topicQuizzes.map(quiz => (
                       <article key={quiz.id} style={itemCardStyle}>
-                        <div>
+                        <div style={itemInfoStyle}>
                           <strong>{quiz.title}</strong>
                           <p style={mutedStyle}>
                             {quiz.question_count} вопросов ·{' '}
@@ -666,6 +762,7 @@ function KnowledgeMap({
                           }
                           style={{
                             ...primaryButtonStyle,
+                            ...itemActionButtonStyle,
                             ...(isTeacher ? disabledButtonStyle : {}),
                           }}
                         >
@@ -680,19 +777,24 @@ function KnowledgeMap({
               </section>
             )}
 
-            {selectedTopicSection === 'tasks' && (
+            {(
+              selectedTopicSection === 'tasks'
+              || selectedTopicSection === 'calculations'
+              || selectedTopicSection === 'schemes'
+              || selectedTopicSection === 'emulations'
+            ) && (
               <section style={sectionStyle}>
-                <h3>Задания</h3>
+                <h3>{activityTitles[selectedTopicSection]}</h3>
 
-                {practicalTasks.length === 0 ? (
+                {selectedActivityTasks.length === 0 ? (
                   <p style={mutedStyle}>
-                    В этой теме пока нет практических заданий.
+                    В этой теме пока нет материалов в этом разделе.
                   </p>
                 ) : (
                   <div style={itemListStyle}>
-                    {practicalTasks.map(task => (
+                    {selectedActivityTasks.map(task => (
                       <article key={task.id} style={itemCardStyle}>
-                        <div>
+                        <div style={itemInfoStyle}>
                           <strong>{task.question_text}</strong>
                           <p style={mutedStyle}>
                             {task.points}{' '}
@@ -711,12 +813,13 @@ function KnowledgeMap({
                           }
                           style={{
                             ...primaryButtonStyle,
+                            ...itemActionButtonStyle,
                             ...(isTeacher ? disabledButtonStyle : {}),
                           }}
                         >
                           {isTeacher
                             ? 'Просмотр без выполнения'
-                            : 'Открыть задание'}
+                            : 'Открыть'}
                         </button>
                       </article>
                     ))}
@@ -730,9 +833,12 @@ function KnowledgeMap({
         ) : (
           <section style={sectionStyle}>
             <h2>Темы модуля</h2>
-            <p style={mutedStyle}>
-              Прогресс рассчитывается отдельно для каждой темы.
-            </p>
+
+            {showProgress && (
+              <p style={mutedStyle}>
+                Прогресс рассчитывается отдельно для каждой темы.
+              </p>
+            )}
 
             <div style={itemListStyle}>
               {topics.map(topic => {
@@ -759,38 +865,51 @@ function KnowledgeMap({
                     <span style={topicButtonContentStyle}>
                       <span style={topicTitleRowStyle}>
                         <strong>{topic.title}</strong>
-                        <span style={topicPercentStyle}>
-                          {progressPercent}%
-                        </span>
-                      </span>
 
-                      <span
-                        style={topicProgressTrackStyle}
-                        role="progressbar"
-                        aria-label={`Прогресс по теме ${topic.title}`}
-                        aria-valuenow={progressPercent}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                      >
-                        <span
-                          style={{
-                            ...topicProgressBarStyle,
-                            width: `${progressPercent}%`,
-                          }}
-                        />
-                      </span>
-
-                      <span style={topicDetailsRowStyle}>
-                        <span style={mutedStyle}>
-                          Выполнено: {done} из {total}
-                        </span>
-
-                        {topic.deadline_at && (
-                          <span style={mutedStyle}>
-                            Дедлайн: {formatDate(topic.deadline_at)}
+                        {showProgress && (
+                          <span style={topicPercentStyle}>
+                            {progressPercent}%
                           </span>
                         )}
                       </span>
+
+                      {showProgress && (
+                        <>
+                          <span
+                            style={topicProgressTrackStyle}
+                            role="progressbar"
+                            aria-label={`Прогресс по теме ${topic.title}`}
+                            aria-valuenow={progressPercent}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                          >
+                            <span
+                              style={{
+                                ...topicProgressBarStyle,
+                                width: `${progressPercent}%`,
+                              }}
+                            />
+                          </span>
+
+                          <span style={topicDetailsRowStyle}>
+                            <span style={mutedStyle}>
+                              Выполнено: {done} из {total}
+                            </span>
+
+                            {topic.deadline_at && (
+                              <span style={mutedStyle}>
+                                Дедлайн: {formatDate(topic.deadline_at)}
+                              </span>
+                            )}
+                          </span>
+                        </>
+                      )}
+
+                      {!showProgress && topic.deadline_at && (
+                        <span style={mutedStyle}>
+                          Дедлайн: {formatDate(topic.deadline_at)}
+                        </span>
+                      )}
                     </span>
 
                     <span style={topicArrowStyle} aria-hidden="true">
@@ -834,7 +953,9 @@ function KnowledgeMap({
       <p style={descriptionStyle}>
         {isTeacher
           ? 'Преподавателю доступны все модули, лекции, тесты и задания для просмотра. Проходить тесты и выполнять задания нельзя.'
-          : 'Модули открываются последовательно. Чтобы перейти дальше, наберите не менее 70% по каждой оцениваемой теме предыдущих модулей.'}
+          : isStaff
+            ? 'Администратору доступны учебные модули и материалы.'
+            : 'Модули открываются последовательно. Чтобы перейти дальше, наберите не менее 70% по каждой оцениваемой теме предыдущих модулей.'}
       </p>
 
       {error && <p style={errorStyle}>{error}</p>}
@@ -864,7 +985,7 @@ function KnowledgeMap({
                 <span>
                   {!isTeacher && module.is_locked
                     ? '🔒 Заблокирован'
-                    : module.is_completed
+                    : showProgress && module.is_completed
                       ? '✓ Пройден'
                       : 'Доступен'}
                 </span>
@@ -876,25 +997,29 @@ function KnowledgeMap({
                 <p style={mutedStyle}>{module.description}</p>
               )}
 
-              <div
-                style={progressTrackStyle}
-                role="progressbar"
-                aria-label={`Общий прогресс модуля ${module.title}`}
-                aria-valuenow={clampPercent(module.progress)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div
-                  style={{
-                    ...progressBarStyle,
-                    width: `${clampPercent(module.progress)}%`,
-                  }}
-                />
-              </div>
+              {showProgress && (
+                <>
+                  <div
+                    style={progressTrackStyle}
+                    role="progressbar"
+                    aria-label={`Общий прогресс модуля ${module.title}`}
+                    aria-valuenow={clampPercent(module.progress)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      style={{
+                        ...progressBarStyle,
+                        width: `${clampPercent(module.progress)}%`,
+                      }}
+                    />
+                  </div>
 
-              <p style={mutedStyle}>
-                Общий прогресс модуля: {clampPercent(module.progress)}%
-              </p>
+                  <p style={mutedStyle}>
+                    Общий прогресс модуля: {clampPercent(module.progress)}%
+                  </p>
+                </>
+              )}
 
               <button
                 type="button"
@@ -902,6 +1027,7 @@ function KnowledgeMap({
                 disabled={!isTeacher && module.is_locked}
                 style={{
                   ...primaryButtonStyle,
+                  ...moduleActionButtonStyle,
                   ...(
                     !isTeacher && module.is_locked
                       ? disabledButtonStyle
@@ -958,15 +1084,19 @@ const descriptionStyle = {
 const moduleGridStyle = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+  alignItems: 'stretch',
   gap: '16px',
   marginTop: '24px',
 };
 
 const moduleCardStyle = {
-  display: 'grid',
-  alignContent: 'start',
+  display: 'flex',
+  flexDirection: 'column' as const,
   gap: '10px',
+  minWidth: 0,
+  minHeight: '280px',
   padding: '20px',
+  boxSizing: 'border-box' as const,
   border: '1px solid #bfdbfe',
   borderRadius: '10px',
   background: 'white',
@@ -996,6 +1126,13 @@ const moduleTitleStyle = {
   fontSize: '20px',
 };
 
+const moduleActionButtonStyle = {
+  width: '100%',
+  minHeight: '46px',
+  marginTop: 'auto',
+  whiteSpace: 'normal' as const,
+};
+
 const progressTrackStyle = {
   height: '8px',
   overflow: 'hidden',
@@ -1022,13 +1159,19 @@ const sectionStyle = {
 
 const topicSectionsStyle = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gridAutoRows: '1fr',
   gap: '10px',
   marginTop: '8px',
 };
 
 const topicSectionButtonStyle = (active: boolean) => ({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: '48px',
   padding: '12px 16px',
+  boxSizing: 'border-box' as const,
   border: active ? '1px solid #2563eb' : '1px solid #d1d5db',
   borderRadius: '8px',
   background: active ? '#eff6ff' : 'white',
@@ -1036,6 +1179,7 @@ const topicSectionButtonStyle = (active: boolean) => ({
   cursor: 'pointer',
   font: 'inherit',
   fontWeight: active ? 'bold' as const : 'normal' as const,
+  textAlign: 'center' as const,
 });
 
 const itemListStyle = {
@@ -1044,14 +1188,30 @@ const itemListStyle = {
 };
 
 const itemCardStyle = {
-  display: 'flex',
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) minmax(180px, 220px)',
   alignItems: 'center',
-  justifyContent: 'space-between',
   gap: '16px',
-  flexWrap: 'wrap' as const,
+  width: '100%',
+  minWidth: 0,
   padding: '14px',
+  boxSizing: 'border-box' as const,
   border: '1px solid #e5e7eb',
   borderRadius: '8px',
+};
+
+const itemInfoStyle = {
+  minWidth: 0,
+  overflowWrap: 'anywhere' as const,
+};
+
+const itemActionButtonStyle = {
+  width: '100%',
+  minHeight: '46px',
+  padding: '10px 12px',
+  boxSizing: 'border-box' as const,
+  whiteSpace: 'normal' as const,
+  lineHeight: 1.3,
 };
 
 const topicButtonStyle = {
@@ -1132,33 +1292,41 @@ const topicContentStyle = {
 };
 
 const primaryButtonStyle = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: '44px',
   padding: '10px 14px',
+  boxSizing: 'border-box' as const,
   border: 'none',
   borderRadius: '6px',
   background: '#2563eb',
   color: 'white',
   cursor: 'pointer',
   font: 'inherit',
+  textAlign: 'center' as const,
 };
 
 const secondaryButtonStyle = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: '44px',
   padding: '9px 13px',
+  boxSizing: 'border-box' as const,
   border: 'none',
   borderRadius: '6px',
   background: '#6b7280',
   color: 'white',
   cursor: 'pointer',
   font: 'inherit',
+  textAlign: 'center' as const,
 };
 
 const refreshButtonStyle = (disabled: boolean) => ({
-  padding: '9px 13px',
-  border: 'none',
-  borderRadius: '6px',
+  ...secondaryButtonStyle,
   background: disabled ? '#93c5fd' : '#2563eb',
-  color: 'white',
   cursor: disabled ? 'wait' : 'pointer',
-  font: 'inherit',
 });
 
 const logoutButtonStyle = {
